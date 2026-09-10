@@ -218,7 +218,7 @@ export function ContactModal({ project, open, onOpenChange, onSent }: ContactMod
     } finally {
       setPreviewLoading(false);
     }
-  }, [project, customNote]);
+  }, [project, customNote, emailType]);
 
 
   const generateSnsDm = async () => {
@@ -426,14 +426,25 @@ export function ContactModal({ project, open, onOpenChange, onSent }: ContactMod
     }
   };
 
+  // プレビューで確認した文面をそのまま送る（サーバー側で保存済みの文面と照合する）
   const handleSend = async () => {
+    if (!preview) {
+      setMessage({ type: "error", text: "先に「メールプレビュー」で文面を確認してから送信してください" });
+      return;
+    }
     setLoading(true);
     setMessage(null);
     try {
       const res = await fetch("/api/send-offer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: project.id, to: email.trim(), customNote: customNote.trim() || undefined, emailType }),
+        body: JSON.stringify({
+          projectId: project.id,
+          to: email.trim(),
+          customNote: customNote.trim() || undefined,
+          emailType,
+          previewText: preview.text_translated || preview.text,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "送信に失敗しました");
