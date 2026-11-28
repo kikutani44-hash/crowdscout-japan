@@ -96,12 +96,18 @@ export async function POST(request: Request) {
     });
 
     const now = new Date().toISOString();
-    const updates = {
+    // 実際に送った本文を残す（2通目で1通目と矛盾しないため）。
+    // 2通目の送信で1通目の本文を上書きしないよう、1通目のときだけ保存する。
+    const updates: Record<string, unknown> = {
       offer_status: "交渉中" as const,
       maker_email: recipient,
       offer_sent_at: now,
       updated_at: now,
     };
+    if (emailType !== "second" && !result.demo) {
+      updates.offer_sent_text = `Subject: ${cached.subject}\n\n${sendText}`;
+      updates.offer_sent_via = `email:${recipient}`;
+    }
 
     if (isSupabaseConfigured()) {
       const supabase = createServerSupabase();
