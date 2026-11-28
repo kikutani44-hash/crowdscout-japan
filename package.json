@@ -16,7 +16,8 @@
     "translate:all": "python3 scripts/batch_translate_supabase.py",
     "credit-report": "python3 scripts/daily_credit_report.py",
     "jp-comparables": "python3 scripts/fetch_jp_comparables.py",
-    "japan-presence": "tsx scripts/check-japan-presence.mts"
+    "japan-presence": "tsx scripts/check-japan-presence.mts",
+    "today-candidates": "tsx scripts/today-candidates-message.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
