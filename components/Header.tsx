@@ -51,6 +51,14 @@ export function Header({ totalRaisedJpy, totalProjects, japanUnenteredCount }: H
             <p className="text-xs text-muted-foreground">🇯🇵 未参入</p>
             <p className="text-lg font-semibold text-emerald-400">{japanUnenteredCount}</p>
           </div>
+          {role === "admin" && (
+            <Link
+              href="/dashboard/today"
+              className="inline-flex items-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-primary hover:bg-primary/20"
+            >
+              🎯 今日の候補
+            </Link>
+          )}
           <Link
             href="/dashboard/archive"
             className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary"

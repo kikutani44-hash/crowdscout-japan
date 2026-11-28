@@ -20,15 +20,23 @@ import {
 import { contactRouteKindLabel, type ContactRouteResult } from "@/lib/contact-route";
 import { formatUsd } from "@/lib/utils";
 import { getDisplayTitle } from "@/lib/project-translation";
+import { kickstarterFaqUrl } from "@/lib/offer-candidates";
+
+/** KSメッセージを送るFAQページ（Kickstarter以外は null） */
+function ksFaqUrl(project: Project): string | null {
+  return project.platform === "kickstarter" && project.original_url ? kickstarterFaqUrl(project.original_url) : null;
+}
 import { ClipboardCheck, Copy, DoorOpen, Eye, FileText, Globe, Instagram, Loader2, Mail, MessageSquare, Send, Twitter } from "lucide-react";
 
-type TabId = "email" | "ks-message" | "sns" | "dm-log" | "japan-page";
+export type TabId = "email" | "ks-message" | "sns" | "dm-log" | "japan-page";
 
 interface ContactModalProps {
   project: Project | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSent?: (projectId: string, offerStatus: OfferStatus) => void;
+  /** 開いたときに表示するタブ（「今日の候補」からはKSメッセージを開く） */
+  initialTab?: TabId;
 }
 
 interface LetterPreview {
@@ -83,8 +91,9 @@ function saveDmLog(projectId: string, log: DmLogEntry[]) {
   localStorage.setItem(`dm_log_${projectId}`, JSON.stringify(log));
 }
 
-export function ContactModal({ project, open, onOpenChange, onSent }: ContactModalProps) {
-  const [activeTab, setActiveTab] = useState<TabId>("email");
+export function ContactModal({ project, open, onOpenChange, onSent, initialTab }: ContactModalProps) {
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? "email");
+  const [ksRecording, setKsRecording] = useState(false);
 
   // Email tab
   const [email, setEmail] = useState("");
@@ -167,6 +176,33 @@ export function ContactModal({ project, open, onOpenChange, onSent }: ContactMod
       window.alert(`記録に失敗しました: ${err instanceof Error ? err.message : err}`);
     } finally {
       setRecording(false);
+    }
+  };
+
+  // KSメッセージを送ったことを記録する。本文は2通目で矛盾しないよう保存する
+  const handleRecordKsSend = async () => {
+    if (!project || !ksMessage) return;
+    setKsRecording(true);
+    try {
+      const sentAt = new Date().toISOString();
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          offer_status: "交渉中",
+          offer_sent_at: sentAt,
+          offer_sent_via: ksFaqUrl(project) ?? project.original_url,
+          offer_sent_text: ksMessage.text,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setRecordedAt(sentAt);
+      onSent?.(project.id, "交渉中");
+    } catch (err) {
+      window.alert(`記録に失敗しました: ${err instanceof Error ? err.message : err}`);
+    } finally {
+      setKsRecording(false);
     }
   };
 
@@ -383,11 +419,11 @@ export function ContactModal({ project, open, onOpenChange, onSent }: ContactMod
       setSnsDm(null);
       setKsMessage(null);
       setJpContent(null);
-      setActiveTab("email");
+      setActiveTab(initialTab ?? "email");
       setEmailType("first");
       setDmLog(loadDmLog(project.id));
     }
-  }, [open, project]);
+  }, [open, project, initialTab]);
 
   if (!project) return null;
 
@@ -865,16 +901,32 @@ export function ContactModal({ project, open, onOpenChange, onSent }: ContactMod
                 )}
 
                 <a
-                  href={project.original_url}
+                  href={ksFaqUrl(project) ?? project.original_url}
                   target="_blank"
                   rel="noreferrer"
                   className="block w-full rounded-lg border border-emerald-500/30 bg-emerald-500/5 py-2 text-center text-sm text-emerald-400 hover:bg-emerald-500/10"
                 >
-                  {project.platform === "indiegogo" ? "Indiegogo" : "Kickstarter"}ページを開いてメッセージを送る →
+                  {project.platform === "indiegogo" ? "Indiegogo" : "Kickstarter"}のFAQページを開く →
                 </a>
                 <p className="text-[11px] text-muted-foreground">
-                  💡 プロジェクトページのクリエイター名をクリック →「Contact me」からメッセージを送信できます（要ログイン）
+                  💡 FAQページ下の「質問への回答が見当たらないですか？」→「<b>質問する</b>」で、未支援でもクリエイターに直接送れます（要ログイン・2026-11-28 確認）。
+                  上の文面をコピーして貼り付け、送信してください。
                 </p>
+                {recordedAt ? (
+                  <p className="rounded border border-emerald-500/30 bg-emerald-500/5 p-2 text-[11px] text-emerald-400">
+                    ✓ 送信を記録済み（{new Date(recordedAt).toLocaleString("ja-JP")}）
+                  </p>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={ksRecording}
+                    onClick={() => handleRecordKsSend()}
+                  >
+                    {ksRecording ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
+                    送ったので記録する（交渉中にして返信待ちに入れる）
+                  </Button>
+                )}
                 <button
                   onClick={() => handleGenerateKsMessage(true)}
                   disabled={ksLoading}
