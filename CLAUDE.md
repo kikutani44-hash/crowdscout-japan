@@ -236,8 +236,11 @@ CF後に技術基準へ不適合と判明すると、支援者への返金義務
 - **APIキー・パスワードをコードやドキュメントに直書きしない**
   （過去にNetlifyのsecret検出でビルドが落ちた事例あり）
 - 認証情報は `.env.local` / Netlify環境変数 / GitHub Secrets に置く
-- Anthropic APIキーは他プロジェクト（AI-tools-crawler / PROJECT-US）と**共用**。
-  再発行時は全プロジェクトの環境変数を更新する
+- Anthropic APIキーは **ai-tools-crawler と共用**（2026-09-10 に `.env.local` の指紋で照合）。
+  PROJECT-US は別のキー（enishi / AIVIS / hojokin-navi と共用）。
+  本番の GitHub Secrets（2026-07-07 登録）と Netlify のキーは値を照合できていない。
+  再発行時は共用先の環境変数もあわせて更新する
+- クレジット残高はキー単位ではなく**組織全体で共有**。他アプリが使い切ると本アプリの翻訳も止まる
 
 ---
 
