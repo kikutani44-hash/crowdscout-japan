@@ -4,7 +4,7 @@ import { detectLanguage } from "@/lib/language-detect";
 import { buildOfferLetter, buildFollowUpLetter } from "@/lib/offer-letter";
 import { findLocalProject } from "@/lib/project-store";
 import { createServerSupabase, isSupabaseConfigured } from "@/lib/supabase";
-import { getAiCache, setAiCache, hashVariant, type AiCacheKey } from "@/lib/ai-cache";
+import { getAiCache, setAiCache, offerCacheKey } from "@/lib/ai-cache";
 
 export const maxDuration = 60;
 
@@ -19,11 +19,7 @@ export async function POST(request: Request) {
 
     // 同じ案件・同じ備考なら再生成せずキャッシュを返す（Anthropicクレジット節約）
     // 1通目は Sonnet を3回（変数生成 + 日本語訳 + 現地語訳）呼ぶため効果が大きい
-    const cacheKey: AiCacheKey = {
-      kind: emailType === "second" ? "offer_second" : "offer_first",
-      projectId,
-      variant: hashVariant(customNote?.trim()),
-    };
+    const cacheKey = offerCacheKey(projectId, emailType, customNote);
     if (!regenerate) {
       const cached = await getAiCache<LetterPayload>(cacheKey);
       if (cached) {
@@ -44,10 +40,12 @@ export async function POST(request: Request) {
     }
 
     const langInfo = detectLanguage({ platform: project.platform, country: project.country });
-    const productTitle = project.title_ja ?? project.title;
+    // 先方に送る英文なので、商品名・説明は原文（英語）を使う。
+    // 以前は title_ja を優先していたため「Dear 魔法使いの光… Team」のような文面になっていた
+    const productTitle = project.title;
     const sharedParams = {
       productTitle,
-      subtitle: project.subtitle_ja ?? project.subtitle ?? undefined,
+      subtitle: project.subtitle ?? undefined,
       category: project.category,
       raisedUsd: project.raised_usd,
       backers: project.backers,

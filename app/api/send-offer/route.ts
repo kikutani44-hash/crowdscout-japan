@@ -4,7 +4,7 @@ import { isSendGridConfigured, sendOfferLetterRaw } from "@/lib/mailer";
 import { findLocalProject, updateLocalProject } from "@/lib/project-store";
 import { createServerSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isServerlessRuntime } from "@/lib/serverless-runtime";
-import { getAiCache, hashVariant, type AiCacheKey } from "@/lib/ai-cache";
+import { getAiCache, offerCacheKey } from "@/lib/ai-cache";
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -55,11 +55,7 @@ export async function POST(request: Request) {
     }
 
     // プレビュー時と同じキー（案件・1通目/2通目・追加メッセージ）で保存済みの文面を読む
-    const cacheKey: AiCacheKey = {
-      kind: emailType === "second" ? "offer_second" : "offer_first",
-      projectId,
-      variant: hashVariant(customNote?.trim()),
-    };
+    const cacheKey = offerCacheKey(projectId, emailType, customNote);
     const cached = await getAiCache<CachedPreview>(cacheKey);
 
     if (!cached?.subject || !cached.text) {
