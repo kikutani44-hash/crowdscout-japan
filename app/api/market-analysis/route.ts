@@ -43,8 +43,13 @@ export async function POST(request: Request) {
     if (!regenerate) {
       const cached = await getAiCache<MarketAnalysisPayload>(cacheKey);
       // 以前の失敗結果が保存されていたら使わずに作り直す
-      const cachedVerdict = (cached?.analysis as { verdict?: string } | undefined)?.verdict;
-      if (cached && cachedVerdict !== "分析失敗") return NextResponse.json({ ...cached, cached: true });
+      const cachedAnalysis = cached?.analysis as { verdict?: string; timing?: string } | undefined;
+      const cachedVerdict = cachedAnalysis?.verdict;
+      // 推奨時期に今年より前の年が書かれていたら古い結果なので作り直す
+      const thisYear = new Date().getFullYear();
+      const timingYears = (cachedAnalysis?.timing ?? "").match(/20\d{2}/g)?.map(Number) ?? [];
+      const staleTiming = timingYears.some((y) => y < thisYear);
+      if (cached && cachedVerdict !== "分析失敗" && !staleTiming) return NextResponse.json({ ...cached, cached: true });
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -76,6 +81,9 @@ export async function POST(request: Request) {
       });
     }
 
+    // 今日の日付（日本時間）。AIが過去の時期を勧めないように渡す
+    const today = new Date().toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric" });
+
     const [analysisRes] = await Promise.all([
       client.messages.create({
         model: "claude-sonnet-4-6",
@@ -83,6 +91,7 @@ export async function POST(request: Request) {
         messages: [{
           role: "user",
           content: `あなたは日本市場の専門アナリストです。以下のクラウドファンディング製品について日本市場分析を行ってください。
+今日は${today}です。推奨時期は必ず今日より先の時期を、年も含めて答えてください。
 
 製品名: ${title}
 カテゴリ: ${category}
