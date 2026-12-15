@@ -42,7 +42,9 @@ export async function POST(request: Request) {
     const cacheKey: AiCacheKey = { kind: "market_analysis", projectId };
     if (!regenerate) {
       const cached = await getAiCache<MarketAnalysisPayload>(cacheKey);
-      if (cached) return NextResponse.json({ ...cached, cached: true });
+      // 以前の失敗結果が保存されていたら使わずに作り直す
+      const cachedVerdict = (cached?.analysis as { verdict?: string } | undefined)?.verdict;
+      if (cached && cachedVerdict !== "分析失敗") return NextResponse.json({ ...cached, cached: true });
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
     const [analysisRes] = await Promise.all([
       client.messages.create({
         model: "claude-sonnet-4-6",
-        max_tokens: 1024,
+        max_tokens: 4096,
         messages: [{
           role: "user",
           content: `あなたは日本市場の専門アナリストです。以下のクラウドファンディング製品について日本市場分析を行ってください。
@@ -87,7 +89,7 @@ export async function POST(request: Request) {
 調達金額: $${raisedUsd.toLocaleString()}
 支援者数: ${backers.toLocaleString()}人
 
-以下のJSONを返してください（説明文不要）:
+以下のJSONだけを返してください（コードブロック・説明文は不要。各項目は2〜3文で簡潔に）:
 {
   "targetAudience": "具体的なターゲット層（年齢・性別・ライフスタイル）",
   "priceRange": "日本での想定販売価格帯（円）と根拠",
@@ -101,15 +103,26 @@ export async function POST(request: Request) {
     ]);
 
     const content = analysisRes.content[0].type === "text" ? analysisRes.content[0].text : "{}";
+    // 答えから JSON の部分だけを取り出す（コードブロックで囲まれていても読めるように）
     const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const analysis = jsonMatch ? JSON.parse(jsonMatch[0]) : { verdict: "分析失敗", targetAudience: content };
+    let analysis: Record<string, unknown> | null = null;
+    if (jsonMatch) {
+      try {
+        analysis = JSON.parse(jsonMatch[0]);
+      } catch {
+        analysis = null;
+      }
+    }
+    const failed = !analysis;
+    if (!analysis) analysis = { verdict: "分析失敗", targetAudience: "分析結果を読み取れませんでした。もう一度お試しください。" };
 
     const payload = {
       analysis,
       pse: estimatePse(category, title),
       giteki: estimateGiteki(category, title),
     };
-    await setAiCache(cacheKey, payload);
+    // 失敗した結果は保存しない（次に押したときに作り直せるように）
+    if (!failed) await setAiCache(cacheKey, payload);
 
     return NextResponse.json({ ...payload, cached: false });
   } catch (error) {
